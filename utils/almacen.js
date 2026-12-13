@@ -214,7 +214,7 @@ async function validateMultiItemSalida(items, getStockForLot) {
 
 /**
  * Construye de forma determinista la consulta SQL parametrizada para filtrar el Kardex.
- * @param {Object} query - Parámetros de consulta (producto_id, cliente_id, tipo_movimiento, categoria)
+ * @param {Object} query - Parámetros de consulta (producto_id, cliente_id, asesor_id, tipo_movimiento, categoria, fecha_desde, fecha_hasta, export)
  * @returns {{ sql: string, params: Array, whereClause: string, conditions: Array }}
  */
 function buildWarehouseMovementsQuery(query = {}) {
@@ -225,6 +225,10 @@ function buildWarehouseMovementsQuery(query = {}) {
   const asesorId = Number(query.asesor_id);
   const movementType = String(query.tipo_movimiento || '').trim();
   const categoria = String(query.categoria || '').trim();
+  const dateFrom = String(query.fecha_desde || '').trim();
+  const dateTo = String(query.fecha_hasta || '').trim();
+  const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+  const isExport = query.export === '1' || query.export === 'true' || query.export === true;
 
   if (Number.isInteger(productId) && productId > 0) {
     conditions.push('m.producto_id = ?');
@@ -259,8 +263,17 @@ function buildWarehouseMovementsQuery(query = {}) {
       params.push(categoria);
     }
   }
+  if (datePattern.test(dateFrom)) {
+    conditions.push("substr(COALESCE(CAST(m.fecha_movimiento AS TEXT), ''), 1, 10) >= ?");
+    params.push(dateFrom);
+  }
+  if (datePattern.test(dateTo)) {
+    conditions.push("substr(COALESCE(CAST(m.fecha_movimiento AS TEXT), ''), 1, 10) <= ?");
+    params.push(dateTo);
+  }
 
   const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const limitClause = isExport ? '' : ' LIMIT 500';
   const sql = `
     SELECT m.*, 
            COALESCE(p.producto, 'Producto ' || m.producto_id) as producto_nombre, 
@@ -276,7 +289,7 @@ function buildWarehouseMovementsQuery(query = {}) {
     LEFT JOIN clientes cli ON m.cliente_id = cli.id
     LEFT JOIN clientes cli_c ON c.cliente_id = cli_c.id
     ${whereClause}
-    ORDER BY m.id DESC LIMIT 500
+    ORDER BY m.id DESC${limitClause}
   `;
 
   return { sql, params, whereClause, conditions };

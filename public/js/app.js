@@ -4374,12 +4374,14 @@ async function deleteWarehouseMovement(id) {
 }
 window.deleteWarehouseMovement = deleteWarehouseMovement;
 
-async function loadWarehouseMovements() {
+function buildWarehouseMovementsParams({ exportAll = false } = {}) {
   const category = document.getElementById('movement-filter-category')?.value || '';
   const type = document.getElementById('movement-filter-type')?.value || '';
   const productId = document.getElementById('movement-filter-product')?.value || '';
   const asesorId = document.getElementById('movement-filter-advisor')?.value || '';
   const clienteId = document.getElementById('movement-filter-client')?.value || '';
+  const dateFrom = document.getElementById('movement-filter-date-from')?.value || '';
+  const dateTo = document.getElementById('movement-filter-date-to')?.value || '';
 
   const params = new URLSearchParams();
   if (category) params.set('categoria', category);
@@ -4387,8 +4389,14 @@ async function loadWarehouseMovements() {
   if (productId) params.set('producto_id', productId);
   if (asesorId) params.set('asesor_id', asesorId);
   if (clienteId) params.set('cliente_id', clienteId);
+  if (dateFrom) params.set('fecha_desde', dateFrom);
+  if (dateTo) params.set('fecha_hasta', dateTo);
+  if (exportAll) params.set('export', '1');
+  return params;
+}
 
-  const query = params.toString();
+async function loadWarehouseMovements() {
+  const query = buildWarehouseMovementsParams({ exportAll: false }).toString();
   try {
     const res = await fetch(`${API_URL}/api/almacen/movimientos${query ? `?${query}` : ''}`, { headers: getHeaders() });
     if (!res.ok) throw new Error('No fue posible cargar el historial de movimientos.');
@@ -4620,6 +4628,12 @@ document.getElementById('movement-filter-advisor')?.addEventListener('change', (
   loadWarehouseMovements().catch(err => alert(err.message));
 });
 document.getElementById('movement-filter-client')?.addEventListener('change', () => {
+  loadWarehouseMovements().catch(err => alert(err.message));
+});
+document.getElementById('movement-filter-date-from')?.addEventListener('change', () => {
+  loadWarehouseMovements().catch(err => alert(err.message));
+});
+document.getElementById('movement-filter-date-to')?.addEventListener('change', () => {
   loadWarehouseMovements().catch(err => alert(err.message));
 });
 
@@ -10094,9 +10108,25 @@ window.clearNotifications = async function() {
   loadNotificationsFeed();
 };
 
+async function fetchAllMovementsForExport() {
+  const query = buildWarehouseMovementsParams({ exportAll: true }).toString();
+  const res = await fetch(`${API_URL}/api/almacen/movimientos${query ? `?${query}` : ''}`, { headers: getHeaders() });
+  if (!res.ok) throw new Error('No fue posible obtener los movimientos para exportar.');
+  const rows = await res.json();
+  return Array.isArray(rows) ? rows : [];
+}
+
 // Export Kardex to Excel (CSV)
-function exportKardexToCSV() {
-  if (!allMovements || allMovements.length === 0) {
+async function exportKardexToCSV() {
+  let rowsToExport = [];
+  try {
+    rowsToExport = await fetchAllMovementsForExport();
+  } catch (err) {
+    alert(err.message || 'No fue posible exportar los movimientos.');
+    return;
+  }
+
+  if (!rowsToExport.length) {
     alert("No hay movimientos cargados para exportar.");
     return;
   }
@@ -10104,7 +10134,7 @@ function exportKardexToCSV() {
   let csvContent = "\uFEFF"; // UTF-8 BOM
   csvContent += "Fecha,Tipo de Movimiento,Producto,Lote,Tamaño,Ciclo,Categoría,Entradas,Salidas,Saldo Resultante,Referencia,Notas,Op. Operación,No. Remisión,No. Movimiento,Precio Venta,Proveedor/Cliente,Cliente,Asesor,Folio Cotización\n";
 
-  allMovements.forEach(m => {
+  rowsToExport.forEach(m => {
     const date = (m.fecha_movimiento || '').slice(0, 16).replace('T', ' ');
     const type = `"${(m.tipo_movimiento || '').replace(/"/g, '""')}"`;
     const prod = `"${(m.producto_nombre || '').replace(/"/g, '""')}"`;
@@ -10120,7 +10150,8 @@ function exportKardexToCSV() {
     const opcionOp = `"${(m.opcion_operacion || '').replace(/"/g, '""')}"`;
     const numRem = `"${(m.numero_remision || '').replace(/"/g, '""')}"`;
     const numMov = `"${(m.numero_movimiento || '').replace(/"/g, '""')}"`;
-    const precioVenta = m.precio_venta ? m.precio_venta.toLocaleString('es-MX', { minimumFractionDigits: 2 }) : 0;
+    const precioVentaFormatted = m.precio_venta ? m.precio_venta.toLocaleString('es-MX', { minimumFractionDigits: 2 }) : '0';
+    const precioVenta = `"${String(precioVentaFormatted).replace(/"/g, '""')}"`;
     const provCli = `"${(m.proveedor_cliente || '').replace(/"/g, '""')}"`;
     const cliente = `"${(m.cliente_nombre || '').replace(/"/g, '""')}"`;
     const asesor = `"${(m.asesor_nombre || '').replace(/"/g, '""')}"`;
@@ -10139,8 +10170,16 @@ function exportKardexToCSV() {
 }
 
 // Export Kardex to PDF (Printable Window)
-function exportKardexToPDF() {
-  if (!allMovements || allMovements.length === 0) {
+async function exportKardexToPDF() {
+  let rowsToExport = [];
+  try {
+    rowsToExport = await fetchAllMovementsForExport();
+  } catch (err) {
+    alert(err.message || 'No fue posible exportar los movimientos.');
+    return;
+  }
+
+  if (!rowsToExport.length) {
     alert("No hay movimientos cargados para exportar.");
     return;
   }
@@ -10152,8 +10191,8 @@ function exportKardexToPDF() {
   }
   
   let rowsHtml = '';
-  allMovements.forEach(m => {
-    const date = m.fecha_movimiento.slice(0, 16).replace('T', ' ');
+  rowsToExport.forEach(m => {
+    const date = (m.fecha_movimiento || '').slice(0, 16).replace('T', ' ');
     const ent = m.cantidad_entrante > 0 ? m.cantidad_entrante.toLocaleString('es-MX', { minimumFractionDigits: 3 }) : '-';
     const sal = m.cantidad_saliente > 0 ? m.cantidad_saliente.toLocaleString('es-MX', { minimumFractionDigits: 3 }) : '-';
     const pv = m.precio_venta > 0 ? '$ ' + m.precio_venta.toLocaleString('es-MX', { minimumFractionDigits: 2 }) : '-';
