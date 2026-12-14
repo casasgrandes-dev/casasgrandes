@@ -1,0 +1,30 @@
+# Fragmento informativo del endpoint interno /api/almacen/movimientos (no pertenece a /api/v1/bot)
+paths:
+  /api/almacen/movimientos:
+    get:
+      summary: Consulta o exporta movimientos históricos del Kardex de almacén
+      parameters:
+        - name: export
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["1", "true"]
+          description: Si es "1" o "true", omite LIMIT 500 para exportar todos los registros coincidentes.
+        - name: fecha_desde
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Fecha inicial inclusive (YYYY-MM-DD).
+        - name: fecha_hasta
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Fecha final inclusive (YYYY-MM-DD).
+      responses:
+        "200":
+          description: Lista de movimientos del Kardex ordenados descendentemente por id.
